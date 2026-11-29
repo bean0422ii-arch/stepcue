@@ -39,13 +39,16 @@ def box(ax, x, y, w, h, colors, title=None, body=None, *, title_size=11,
                 fontsize=title_size, weight="bold", color=INK, zorder=z + 1)
 
 
-def group(ax, x, y, w, h, colors, label):
+def group(ax, x, y, w, h, colors, label, cisco=None):
     face, edge = colors
     ax.add_patch(FancyBboxPatch((x, y), w, h,
                                 boxstyle="round,pad=0,rounding_size=0.3",
                                 fc=face, ec=edge, lw=1.8, zorder=1, alpha=0.55))
     ax.text(x + 0.2, y + h - 0.18, label, ha="left", va="top",
             fontsize=12.5, weight="bold", color=edge, zorder=2)
+    if cisco:                                  # Cisco IoT 참조 모델 계층
+        ax.text(x + 0.2, y + h - 0.58, cisco, ha="left", va="top",
+                fontsize=8, style="italic", color=edge, zorder=2)
 
 
 def arrow(ax, p, q, color=INK, label=None, label_xy=None, dashed=False,
@@ -74,7 +77,7 @@ def main():
             ha="center", va="center", fontsize=16, weight="bold", color=INK)
 
     # ── 1. Wearable (simulated) ─────────────────────────────
-    group(ax, 0.25, 2.0, 2.7, 6.1, WEAR, "Wearable (sim)")
+    group(ax, 0.25, 2.0, 2.7, 6.4, WEAR, "Wearable (sim)", "Cisco L1 · physical devices")
     box(ax, 0.45, 4.9, 2.3, 2.0, WEAR, "Daphnet replay",
         "3 accelerometers\nankle · thigh · trunk\n64 Hz, 10 subjects", fill="white")
     box(ax, 0.45, 2.3, 2.3, 2.2, WEAR, "Real-time simulator",
@@ -83,7 +86,7 @@ def main():
     arrow(ax, (1.6, 4.9), (1.6, 4.5))
 
     # ── 2. Edge node ─────────────────────────────────────────
-    group(ax, 3.75, 2.0, 4.5, 6.1, EDGE, "Edge node (laptop)")
+    group(ax, 3.75, 2.0, 4.5, 6.4, EDGE, "Edge node (laptop)", "Cisco L3 · edge (fog) computing")
     box(ax, 4.05, 5.75, 3.9, 1.15, EDGE, "Windowing",
         "2 s window · 0.5 s hop", fill="white")
     box(ax, 4.05, 4.25, 3.9, 1.2, EDGE, "Features (10)",
@@ -92,24 +95,25 @@ def main():
         "RandomForest, 20 trees\nfog_prob ≥ threshold (config/user.json)", fill="white")
     arrow(ax, (6.0, 5.75), (6.0, 5.45))
     arrow(ax, (6.0, 4.25), (6.0, 3.95))
-    ax.text(6.0, 2.35, "measured: 0.07 ms / window · sensor → decision 2–4 ms",
+    ax.text(6.0, 2.35, "measured: 0.08 ms / window · sensor → decision 2–4 ms",
             ha="center", va="center", fontsize=8.2, color=EDGE[1], style="italic")
 
     # ── 3. Agent (fast layer) ────────────────────────────────
-    group(ax, 9.05, 2.0, 4.0, 6.1, AGENT, "Agent: fast layer (< 1 s)")
-    box(ax, 9.3, 5.75, 3.5, 1.15, AGENT, "Context check",
-        "walking in last 5 s?  episode length?", fill="white")
+    group(ax, 9.05, 2.0, 4.0, 6.4, AGENT, "Agent: fast layer (< 1 s)",
+          "Cisco L3 · in the edge process, offline")
+    box(ax, 9.3, 5.75, 3.5, 1.15, AGENT, "Decision rule",
+        "prob ≥ threshold → cue\nnear threshold → no_action + reason", body_size=8.3, fill="white")
     box(ax, 9.3, 4.25, 3.5, 1.2, AGENT, "State machine",
         "IDLE → CUEING → ESCALATED\nthresholds: 3 s · 10 s · 3 / 10 min", fill="white")
     box(ax, 9.3, 2.75, 3.5, 1.2, AGENT, "Tools",
         "play_cue(bpm) · stop_cue()\nnotify_caregiver() · log_decision()", fill="white")
     arrow(ax, (11.05, 5.75), (11.05, 5.45))
     arrow(ax, (11.05, 4.25), (11.05, 3.95))
-    ax.text(11.05, 2.35, "cue tempo = personal cadence  (×0.9 on escalate)",
+    ax.text(11.05, 2.35, "tempo = own cadence, 80–130 bpm (×0.9 escalated)",
             ha="center", va="center", fontsize=8.2, color=AGENT[1], style="italic")
 
     # ── 4. Outputs ───────────────────────────────────────────
-    group(ax, 13.85, 2.0, 1.95, 6.1, OUTP, "Outputs")
+    group(ax, 13.85, 2.0, 1.95, 6.4, OUTP, "Outputs", "Cisco L6 app\nL7 people")
     outs = [(5.7, "Patient", "metronome\n+ vibration"),
             (4.25, "Caregiver", "alert"),
             (2.8, "Dashboard", "Streamlit\n+ decisions.jsonl")]
@@ -138,15 +142,18 @@ def main():
     box(ax, 5.2, 0.15, 7.4, 1.45, LLM,
         "Agent: slow layer — LLM calibration (Claude API, after each session)",
         "reads log summaries + \"Wrong cue\" feedback (never raw IMU) → finds patterns\n"
-        "simulate_threshold() · set_threshold() · request_approval() · update_memory()",
+        "simulate_threshold() · set_threshold() · request_approval() · update_memory()\n"
+        "acts alone only if change ≤ 0.05 and replayed detection drops ≤ 5 pp",
         dashed=True, title_size=10, body_size=8.4, fill="white")
+    ax.text(12.75, 0.4, "Cisco L4 logs\nL5 summaries", ha="left", va="center",
+            fontsize=7.8, style="italic", color=LLM[1], zorder=5)
     arrow(ax, (14.8, 2.8), (12.6, 0.95), color=LLM[1], dashed=True, rad=-0.25,
           label="decisions.jsonl\nfeedback.jsonl", label_xy=(14.35, 1.0), fs=8)
     arrow(ax, (5.2, 0.95), (4.6, 2.75), color=LLM[1], dashed=True, rad=-0.3,
           label="new threshold\n(human approval\nif large)", label_xy=(3.55, 1.25), fs=8)
 
     # 범례·클라우드 비교 결과
-    ax.text(0.3, 0.45, "All links: MQTT (local broker)\n"
+    ax.text(0.3, 0.45, "All links: MQTT, local broker (Cisco L2)\n"
             "Cloud path test (+200–800 ms):\ncue 1.06 s → 1.85 s", ha="left",
             va="center", fontsize=8.2, color=SUB)
 
