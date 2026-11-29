@@ -15,11 +15,12 @@ N_FILES = 17   # S01R01 ~ S10R01 run 파일 수
 
 
 def extract(zf: zipfile.ZipFile, dest: Path):
-    """zip 안에 zip이 또 들어 있는 경우도 처리."""
+    """zip 안에 zip이 또 들어 있는 경우도 처리. 센서 데이터(dataset/*.txt)만 푼다.
+    함께 들어 있는 논문 PDF는 파일 이름이 길어서, 깊은 폴더에 받으면 윈도우 경로 길이 제한(260자)에 걸린다."""
     for name in zf.namelist():
         if name.endswith(".zip"):
             extract(zipfile.ZipFile(io.BytesIO(zf.read(name))), dest)
-    zf.extractall(dest, members=[n for n in zf.namelist() if not n.endswith(".zip")])
+    zf.extractall(dest, members=[n for n in zf.namelist() if "/dataset/" in n and n.endswith(".txt")])
 
 
 def main():
