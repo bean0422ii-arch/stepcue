@@ -4,6 +4,7 @@
   1. MQTT 브로커: 127.0.0.1:1883에 브로커가 없으면 src/broker.py를 켠다 (이미 Mosquitto가 있으면 그것을 씀)
   2. 엣지 노드 + 빠른 층 에이전트(src/edge_node.py)를 켠다
   3. 대시보드(dashboard/app.py, Streamlit)를 켜고 브라우저로 http://localhost:8501 을 연다
+  (+) 큐 플레이어(src/cue_player.py): 에이전트의 큐를 노트북 스피커 메트로놈 소리로 낸다 (--no-sound로 끔)
   4. 고른 시나리오 구간을 실시간(64Hz)으로 재생한다. 에이전트의 행동은 이 창에도 출력한다
   재생이 끝나도 대시보드는 그대로 떠 있다(버튼을 눌러 볼 수 있음). Ctrl+C를 누르면 모두 끈다.
 
@@ -64,6 +65,9 @@ def main():
     ap = argparse.ArgumentParser(description="StepCue 데모 (브로커 + 엣지 + 대시보드 + 재생)")
     ap.add_argument("--scenario", type=int, choices=[1, 2, 3], default=2)
     ap.add_argument("--no-browser", action="store_true", help="브라우저를 자동으로 열지 않음")
+    ap.add_argument("--no-sound", action="store_true", help="노트북 스피커 메트로놈(src/cue_player.py)을 켜지 않음")
+    ap.add_argument("--sensor", choices=["all", "thigh"], default="all",
+                    help="all: 3센서 모델(기본) / thigh: 허벅지 1개 모델 (스마트폰 시연용)")
     ap.add_argument("--once", action="store_true", help="재생이 끝나면 바로 모두 종료 (시험용)")
     a = ap.parse_args()
     sys.stdout.reconfigure(errors="replace")
@@ -79,10 +83,14 @@ def main():
             wait_for(lambda: port_open(PORT), 15, "MQTT 브로커")
             print(f"[1/4] MQTT 브로커 시작: {HOST}:{PORT}", flush=True)
 
-        procs.append(start("edge", [PY, "src/edge_node.py"]))
+        procs.append(start("edge", [PY, "src/edge_node.py", "--sensor", a.sensor]))
         edge_log = LOGS / "demo_edge.log"
         wait_for(lambda: "구독" in edge_log.read_text(encoding="utf-8", errors="ignore"), 60, "엣지 노드")
-        print("[2/4] 엣지 노드 + 에이전트 시작 (모델 models/rf.onnx, 설정 config/user.json)", flush=True)
+        model = "models/rf.onnx, 3센서" if a.sensor == "all" else "models/rf_thigh.onnx, 허벅지 1개"
+        print(f"[2/4] 엣지 노드 + 에이전트 시작 (모델 {model}, 설정 config/user.json)", flush=True)
+        if not a.no_sound:
+            procs.append(start("sound", [PY, "src/cue_player.py"]))
+            print("      큐 플레이어 시작: 노트북 스피커로 메트로놈 (끄려면 --no-sound)", flush=True)
 
         if port_open(DASH_PORT):
             print(f"[3/4] 대시보드가 이미 실행 중: http://localhost:{DASH_PORT}", flush=True)
