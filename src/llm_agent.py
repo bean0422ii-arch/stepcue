@@ -33,7 +33,7 @@ from records import (APPROVAL_PATH, CHANGES_PATH, CONFIG_PATH, DECISIONS_PATH, F
                      apply_threshold, read_json, read_jsonl, write_json, write_jsonl)
 from train import label_episodes
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-sonnet-5-5"                  # 짧은 기록 요약만 보내므로 Opus 대신 Sonnet (11-30 교수님 피드백: 비용)
 MEMORY_PATH = ROOT / "config" / "user_memory.json"
 RUNS_PATH = LOGS / "llm_runs.jsonl"          # LLM 실행 1회 = 1줄 (도구 호출, 최종 설명, 결과)
 AUTO_RANGE = (0.6, 0.9)                      # 이 안에서만 스스로 적용
