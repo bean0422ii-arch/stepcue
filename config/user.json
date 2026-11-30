@@ -1,4 +1,5 @@
 {
   "threshold": 0.8,
-  "smooth_windows": 3
+  "smooth_windows": 3,
+  "threshold_thigh": 0.75
 }

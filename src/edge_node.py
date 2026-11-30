@@ -9,11 +9,15 @@
 임계값은 config/user.json에서 읽고, 파일이 바뀌면 다시 읽는다(14주차 LLM 에이전트가 바꿀 수 있게).
 
 실행: .venv\\Scripts\\python.exe src\\edge_node.py   (브로커 먼저 실행, Ctrl+C로 종료)
+      .venv\\Scripts\\python.exe src\\edge_node.py --sensor thigh
+          15주차: 허벅지 1개 모델(models/rf_thigh.onnx), 스마트폰 시연용. 임계값은 config/user.json의 threshold_thigh.
+          데이터셋 재생(9축)이 들어오면 허벅지 3축만 쓰고, 폰(3축)은 그대로 쓴다.
 
 발행 예시 (stepcue/event)
   {"t": 1140.5, "fog_prob": 0.91, "prob_avg": 0.86, "fog": true, "threshold": 0.8,
    "walking": false, "rhythm": 0.21, "cadence": null, "infer_ms": 1.4, "latency_ms": 2.1, "truth": 2}
 """
+import argparse
 import json
 import time
 from collections import deque
@@ -23,16 +27,23 @@ import numpy as np
 from cadence import MIN_RHYTHM, SEG, rhythm
 from agent import Agent
 from data import FS, ROOT
-from features import STEP, WIN, extract
+from features import STEP, WIN, extract, extract_single
 from mqtt_common import TOPIC_ACTION, TOPIC_EVENT, TOPIC_IMU, connect
 from onnx_model import load_session, predict_prob
 
 CONFIG_PATH = ROOT / "config" / "user.json"
 
 
+MODELS = {"all": ROOT / "models" / "rf.onnx",            # 3센서 (발목·허벅지·몸통), 특징 10개
+          "thigh": ROOT / "models" / "rf_thigh.onnx"}    # 허벅지 1개 = 스마트폰 주머니, 특징 5개 (src/train_thigh.py)
+
+
 class EdgeNode:
-    def __init__(self):
-        self.sess = load_session()
+    def __init__(self, sensor: str = "all"):
+        self.sensor = sensor
+        self.sess = load_session(MODELS[sensor])
+        self.extract = extract if sensor == "all" else extract_single
+        self.thr_key = "threshold" if sensor == "all" else f"threshold_{sensor}"
         self.cfg, self.cfg_mtime = {}, 0.0
         self.reload_config()
         self.reset()
@@ -52,7 +63,10 @@ class EdgeNode:
 
     def on_sample(self, s: dict) -> dict | None:
         """샘플 1개를 받는다. 0.5초(32샘플)마다, 2초가 찼으면 이벤트를 돌려준다."""
-        self.buf.append(s["acc"])
+        acc = s["acc"]
+        if self.sensor == "thigh" and len(acc) == 9:   # 데이터셋 재생(9축)이면 허벅지 3축만. 폰은 처음부터 3축
+            acc = acc[3:6]
+        self.buf.append(acc)
         self.n += 1
         if self.n % STEP or len(self.buf) < WIN:
             return None
@@ -60,15 +74,17 @@ class EdgeNode:
         self.reload_config()
         t1 = time.perf_counter()
         acc = np.asarray(self.buf)
-        prob = float(predict_prob(self.sess, extract(acc[-WIN:]))[0])
+        prob = float(predict_prob(self.sess, self.extract(acc[-WIN:]))[0])
         infer_ms = (time.perf_counter() - t1) * 1000          # 특징 추출 + 모델 추론
         self.probs.append(prob)
         avg = float(np.mean(self.probs))
+        # 걸음 리듬: 3센서면 발목, 허벅지 모드면 허벅지 (둘 다 버퍼의 앞 3축). 허벅지도 환자 8/10명이 발목과 같은 걸음 속도
         stride, r = rhythm(acc[:, :3]) if len(acc) >= 4 * FS else (np.nan, 0.0)   # 4초 이상 쌓인 뒤 계산
         walking = r >= MIN_RHYTHM
+        thr = self.cfg[self.thr_key]
 
         return {"t": s["t"], "fog_prob": round(prob, 3), "prob_avg": round(avg, 3),
-                "fog": avg >= self.cfg["threshold"], "threshold": self.cfg["threshold"],
+                "fog": avg >= thr, "threshold": thr, "sensor": self.sensor,
                 "walking": bool(walking), "rhythm": round(r, 2),
                 "cadence": round(2 * 60 / stride) if walking else None,
                 "infer_ms": round(infer_ms, 2),
@@ -91,7 +107,11 @@ def show_action(a: dict):
 
 
 def main():
-    node = EdgeNode()
+    ap = argparse.ArgumentParser(description="StepCue 엣지 노드 + 빠른 층 에이전트")
+    ap.add_argument("--sensor", choices=list(MODELS), default="all",
+                    help="all: 3센서 모델(기본) / thigh: 허벅지 1개 모델 (스마트폰 주머니)")
+    args = ap.parse_args()
+    node = EdgeNode(args.sensor)
     agent = Agent()
     client = connect("edge")
 
@@ -125,7 +145,8 @@ def main():
 
     client.on_message = on_message
     client.subscribe(TOPIC_IMU)
-    print(f"엣지 노드 + 에이전트 실행 중: {TOPIC_IMU} 구독, 임계값 {node.cfg['threshold']}  (Ctrl+C로 종료)",
+    print(f"엣지 노드 + 에이전트 실행 중: {TOPIC_IMU} 구독, 모델 {MODELS[args.sensor].name}, "
+          f"임계값 {node.cfg[node.thr_key]}  (Ctrl+C로 종료)",
           flush=True)
     try:
         while True:

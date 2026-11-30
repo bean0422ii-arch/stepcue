@@ -59,6 +59,26 @@ def extract(windows: np.ndarray) -> np.ndarray:
                             domf[:, 0], domf[:, 2]])
 
 
+SINGLE_FEATURES = ["fi", "pow", "loco", "freeze", "domf"]     # 센서 1개(스마트폰 = 허벅지 위치)용 특징 5개
+
+
+def extract_single(windows: np.ndarray) -> np.ndarray:
+    """windows: (n, 128, 3) 센서 1개의 가속도 xyz (mg) -> (n, 5) 특징 [fi, pow, loco, freeze, domf].
+
+    3센서 extract()와 같은 계산을 센서 하나에만 한다. 크기 |a|를 쓰므로 폰이 주머니에서 어느 방향이든 같다.
+    """
+    windows = np.asarray(windows, dtype=np.float64)
+    if windows.ndim == 2:
+        windows = windows[None]
+    mag = np.linalg.norm(windows, axis=2)                           # (n, 128)
+    mag = mag - mag.mean(axis=1, keepdims=True)
+    spec = np.abs(np.fft.rfft(mag * _HANN[None, :], axis=1)) ** 2   # (n, 65)
+    loco, frz, total = spec[:, _LOCO].sum(axis=1), spec[:, _FRZ].sum(axis=1), spec[:, _ALL].sum(axis=1)
+    domf = _FREQS[_ALL][spec[:, _ALL].argmax(axis=1)]
+    return np.column_stack([np.log((frz + EPS) / (loco + EPS)), np.log(total + EPS),
+                            np.log(loco + EPS), np.log(frz + EPS), domf])
+
+
 def window_run(df: pd.DataFrame) -> pd.DataFrame:
     """한 run을 윈도우로 자르고 특징과 정답을 붙인다."""
     acc = df[[c for c in df.columns if c.split("_")[0] in SENSORS]].to_numpy(dtype=np.float64)
