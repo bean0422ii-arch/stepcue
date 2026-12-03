@@ -20,6 +20,9 @@ python -m venv .venv
 The last command starts the broker, the edge node + agent, and the dashboard, opens http://localhost:8501, and replays a 28-second clip in which a 14 s freeze leads to a cue, then an escalated cue, then a caregiver alert. The agent's actions also print in the terminal. Press **Ctrl+C** to stop everything.
 
 - Other clips: `run_demo.py --scenario 1` (short freeze → cue → stop) or `--scenario 3` (no-FoG person stopping and starting, the agent should do nothing)
+- The cue plays as a metronome on the laptop speaker (`src/cue_player.py`, Windows); add `--no-sound` to turn it off
+- `--sensor thigh` uses a one-sensor model (thigh only, like a phone in a trouser pocket): `models/rf_thigh.onnx`, results in [docs/thigh_model_results.md](docs/thigh_model_results.md)
+- `--phone demo` replays my own smartphone recording (phyphox, phone in front trouser pocket, a healthy person *mimicking* a freeze by trembling in place) through the same system with the thigh model. The recording is not in the repository (personal data); with your own phyphox "Acceleration with g" CSVs in `data/raw/phone/`, run `scripts\import_phone.py` first. Results: [docs/phone_results.md](docs/phone_results.md)
 - If `python` opens the Microsoft Store, use `py -m venv .venv` for the first command
 - macOS/Linux: replace `.venv\Scripts\` with `.venv/bin/`
 
@@ -66,6 +69,7 @@ Two rule-based ideas to cut false cues failed and were dropped, with the evidenc
 
 - **Data:** 10 people from one public dataset; the "wearable" is a replay. Clips in the scenarios were also in the edge model's training data, so they check the agent's actions; performance on new people comes from the leave-one-subject-out numbers.
 - **False cues:** still above target. Scenario ④ tunes and checks on the same recording of the same person, so its improvement is optimistic.
+- **Smartphone:** in a live-style replay of a phone recording, the mimicked freeze was caught about 1 s after it began and the cue stopped when it ended, but the thigh model gave short false cues while standing still and walking (the phone's rest noise is stronger than the Daphnet sensor's, so stillness looks like a small tremble). A mimicked freeze is not a real one.
 - **Cue effect:** recorded patients cannot hear our cue, so whether a tempo helps recovery cannot be tested; tempo is set from the person's cadence instead.
 
 ## Repository

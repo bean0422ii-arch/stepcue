@@ -11,6 +11,8 @@
 실행: .venv\\Scripts\\python.exe run_demo.py              (시나리오 ②: 긴 동결 → 큐 강화 → 보호자 알림)
       .venv\\Scripts\\python.exe run_demo.py --scenario 1  (① 짧은 동결 → 큐 → 중지)
       .venv\\Scripts\\python.exe run_demo.py --scenario 3  (③ 동결 없는 사람 → 행동하지 않음)
+      .venv\\Scripts\\python.exe run_demo.py --phone demo  (15주차: 내 스마트폰 녹화, 허벅지 1개 모델로 자동 전환)
+          먼저 scripts\\import_phone.py로 변환. 녹화: 걷기 → 서기 → 모방 동결(떨기) 36~52초 → 걷기
 각 프로그램의 출력: logs/demo_broker.log, logs/demo_edge.log, logs/demo_dashboard.log
 """
 import argparse
@@ -68,10 +70,18 @@ def main():
     ap.add_argument("--no-sound", action="store_true", help="노트북 스피커 메트로놈(src/cue_player.py)을 켜지 않음")
     ap.add_argument("--sensor", choices=["all", "thigh"], default="all",
                     help="all: 3센서 모델(기본) / thigh: 허벅지 1개 모델 (스마트폰 시연용)")
+    ap.add_argument("--phone", help="스마트폰 녹화 재생(walk, stand, freeze, demo). 허벅지 모델로 자동 전환")
+    ap.add_argument("--start", type=float, default=0.0, help="--phone 재생 시작 시각(초)")
+    ap.add_argument("--duration", type=float, default=0.0, help="--phone 재생 길이(초), 0이면 끝까지")
     ap.add_argument("--once", action="store_true", help="재생이 끝나면 바로 모두 종료 (시험용)")
     a = ap.parse_args()
     sys.stdout.reconfigure(errors="replace")
-    if not (ROOT / "data" / "raw" / "dataset_fog_release").exists():
+    if a.phone:
+        a.sensor = "thigh"          # 폰 = 바지 주머니 = 허벅지 센서 1개
+        if not (ROOT / "data" / "raw" / "phone" / f"{a.phone}_64hz.csv").exists():
+            raise SystemExit(f"폰 녹화가 없습니다: data/raw/phone/{a.phone}_64hz.csv "
+                             "(먼저 실행: .venv\\Scripts\\python.exe scripts\\import_phone.py)")
+    elif not (ROOT / "data" / "raw" / "dataset_fog_release").exists():
         raise SystemExit("데이터가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe scripts\\download_data.py")
     LOGS.mkdir(exist_ok=True)
     procs = []
@@ -115,10 +125,14 @@ def main():
         watcher.on_message = on_action
         watcher.subscribe(TOPIC_ACTION)
 
-        subj, run, st, dur, title = SEGMENTS[a.scenario]
-        print(f"[4/4] 재생: {title}  ({subj} {run} {st}~{st + dur}초, 실시간)", flush=True)
-        subprocess.run([PY, "src/simulator.py", "--subject", subj, "--run", run, "--start", str(st),
-                        "--duration", str(dur), "--mqtt"], cwd=ROOT,
+        if a.phone:
+            print(f"[4/4] 재생: 스마트폰 녹화 {a.phone} (허벅지 1개, 실시간)", flush=True)
+            sim = ["--phone", a.phone, "--start", str(a.start), "--duration", str(a.duration)]
+        else:
+            subj, run, st, dur, title = SEGMENTS[a.scenario]
+            print(f"[4/4] 재생: {title}  ({subj} {run} {st}~{st + dur}초, 실시간)", flush=True)
+            sim = ["--subject", subj, "--run", run, "--start", str(st), "--duration", str(dur)]
+        subprocess.run([PY, "src/simulator.py", *sim, "--mqtt"], cwd=ROOT,
                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         time.sleep(1.5)
         watcher.disconnect()
