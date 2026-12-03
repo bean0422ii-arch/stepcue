@@ -14,10 +14,11 @@ People with Parkinson's disease often experience freezing of gait (FoG): their f
 
 **Methodology:**
 1. Wearable (simulated): the Daphnet dataset (3 accelerometers on ankle, thigh, trunk; 64 Hz) is replayed in real time over MQTT (topic `stepcue/imu`).
-2. Edge node: 2 s sliding windows (0.5 s hop) → features (Freeze Index = 3–8 Hz / 0.5–3 Hz power ratio, walking cadence, energy, variance) → small ONNX classifier (RandomForest or small MLP) → FoG probability, published as `stepcue/event`. Model size (KB) and latency (ms per window) are measured.
-3. Agent: context check (was the person walking in the last 5 s?) → state machine IDLE → CUEING → ESCALATED → tools: play_cue(bpm), stop_cue(), notify_caregiver(), log_decision(). Cue tempo = the person's own walking cadence; on escalation the tempo is lowered to 90% and vibration is added. Actions are published as `stepcue/action`.
-4. Outputs: patient (metronome + vibration), caregiver alert, Streamlit dashboard with a decision log.
-5. Cloud baseline (dashed, gray): the same model with an artificial 200–800 ms delay, used only for comparing detection-to-cue time.
+2. Edge node (laptop): 2 s sliding windows (0.5 s hop) → 10 features (Freeze Index FI = log(P 3–8 Hz / P 0.5–3 Hz) per sensor, band power, dominant frequency) → ONNX RandomForest (20 trees, 70 KB, 0.08 ms per window) → FoG probability; FoG = mean of the last 3 probabilities ≥ 0.8. In parallel, walking cadence (steps/min) is computed from the last 10 s. Probability, FoG flag and cadence are published as `stepcue/event`.
+3. Agent, fast layer (< 1 s, offline, inside the edge process): decision rule (FoG → start cue; probability near the threshold (≥ 0.6) → no_action with a logged reason) → state machine IDLE → CUEING → ESCALATED (escalate after 3 s; caregiver alert after 10 s or 3 cues in 10 min) → tools: play_cue(bpm), stop_cue(), notify_caregiver(), log_decision(). Cue tempo = the person's own cadence, 80–130 bpm; on escalation the tempo is lowered to 90% and a buzz (vibration) is added. Actions are published as `stepcue/action`.
+4. Outputs: patient (metronome + buzz on the laptop speaker), caregiver alert, Streamlit dashboard with a decision log.
+5. Agent, slow layer (dashed, below, outside the real-time path): after each session an LLM (Claude API) reads log summaries and "Wrong cue" feedback (never raw sensor data), replays candidate thresholds with simulate_threshold(), and changes the threshold with set_threshold() only if the change is ≤ 0.05 and detection drops ≤ 5 percentage points; otherwise request_approval() asks a human.
+6. Cloud baseline (dashed, gray, comparison only): the same model with an artificial 200–800 ms delay; cue start 1.06 s → 1.85 s.
 
 **Visual Style Requirements:**
 1.  **Style:** Flat vector illustration, clean lines, academic aesthetic. Similar to figures in DeepMind or OpenAI papers.
