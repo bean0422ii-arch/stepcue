@@ -33,3 +33,6 @@ data/processed/
 *.mov
 *.MOV
 video/
+
+# 발표 자료 (이름·학번을 직접 넣음, 영상 포함)
+presentation/
