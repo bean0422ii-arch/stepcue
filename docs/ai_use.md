@@ -6,7 +6,9 @@
 ## 1. 사용한 도구
 | 도구 | 용도 |
 |---|---|
-| Claude Code (VS Code 확장, 모델: Claude Opus) | 주제 구상, 일정 계획, 문서 초안(Problem card, 설계, 이메일), 데이터 탐색 코드, 다이어그램 코드, Git 설정 |
+| Claude Code (VS Code 확장, 모델: Claude Opus) | 주제 구상, 일정 계획, 문서 초안(Problem card, 설계, 이메일), 데이터 탐색 코드, 다이어그램 코드, Git 설정, 이후 모델·엣지·에이전트·대시보드 코드, 시연 영상 편집 스크립트, 발표 슬라이드 채우기 |
+| Gemini | Milestone 2 시스템 다이어그램 (교수님이 준 프롬프트를 채워서 생성 → matplotlib 다이어그램과 대조해 틀린 곳을 고친 뒤 제출) |
+| Claude API (제품 안, `src/llm_agent.py`) | 개발 도구가 아니라 **시스템의 한 부분**. 세션이 끝난 뒤 결정 로그 요약만 읽고 임계값을 조정 (11/30부터 Opus → Sonnet 5.5, 교수님 피드백: 비용) |
 
 **규칙**
 - 공개 데이터셋(Daphnet)만 사용한다. 실제 개인 정보나 건강 데이터는 AI에 넣지 않는다.
@@ -37,6 +39,14 @@
 | 11/17 | 걸음 속도 | (같은 요청) | `src/cadence.py` | 계획한 "피크 간격"이 한 걸음/한 보폭으로 섞이는 걸 데이터로 확인 → 자기상관으로 변경. 환자별 95~130걸음/분 |
 | 11/17 | 다운로드·시뮬레이터 | (같은 요청) | `scripts/download_data.py`, `src/simulator.py` | 임시 폴더로 다시 받아 기존 파일과 같은지 비교. 실시간 재생 20초 = 실제 20.0초 확인 |
 
+### 13주차
+| 날짜 | 한 일 | 내가 한 요청 (요약) | AI 결과 | 내가 확인하거나 바꾼 것 |
+|---|---|---|---|---|
+| 11/22 | MQTT 파이프라인 | 13주차 시작 | `src/broker.py`, 시뮬레이터 발행(`--mqtt`), `src/edge_node.py` | 22초 재생이 실제 22.0초인지, 센서→판단 지연(3~4ms)을 직접 재서 확인. Mosquitto와 파이썬 브로커 둘 다 동작 확인 |
+| 11/22 | 실험 B: 개인 보정 | "개인 보정으로 오탐을 줄일 수 있는지 먼저 검증" | `src/calibrate.py`, 6개 규칙 비교 | 6개 모두 고정 0.8보다 나쁨 → **효과 없음으로 기록하고 접음**. 오탐은 사람이 아니라 상황 문제라는 결론 |
+| 11/22 | ONNX 변환 | 엣지 지표 측정 | 437KB → 70KB, 4만 윈도우 판단 100% 일치 | 변환 전후 판단이 같은지 전체 윈도우로 비교한 뒤 엣지에 적용 |
+| 11/22 | 엣지 vs 클라우드 | 지연 비교 실험 | `src/cloud_latency.py`: 지연 200~800ms 경로 | 3초 이하 짧은 동결에서 큐 도착 53% → 29% → "실시간 판단은 엣지, LLM은 클라우드" 설계 근거로 사용 |
+
 ### 14주차
 | 날짜 | 한 일 | 내가 한 요청 (요약) | AI 결과 | 내가 확인하거나 바꾼 것 |
 |---|---|---|---|---|
@@ -46,6 +56,17 @@
 | 11/28 | 걸음 속도 151bpm | "순서대로 실행하자" | 151은 탐색 범위 경계값, 140 이상의 77%가 동결 주변 떨림 | 고치는 방법 3가지가 효과 없음 → 템포 80~130bpm 제한 |
 | 11/28 | 시나리오 ④ (실제 Claude API) | (같은 요청) | LLM이 0.81 자율 적용, 잘못된 큐 16 → 13회 | LLM 메모가 이미 실패한 "걷기 조건"을 다시 제안 → 시스템 프롬프트에 실패한 방법 목록 추가 |
 | 11/25 | 실행 테스트 | (같은 요청) | MQTT로 S01 재생 → 큐 시작·중지·보호자 알림 확인 | 화면에서 "10분 안에 3회" 보호자 알림이 큐마다 반복되는 것을 발견 → 10분에 한 번으로 수정 (S04·S10 알림 3.6 → 0.7회) |
+| 11/29 | README 명령 4개 | "README는 명령 5개 미만" | `run_demo.py`가 브로커·엣지·대시보드·재생을 한 번에 켬 | 새로 복제한 폴더에서 4개 명령을 그대로 실행 → 데이터 압축의 긴 PDF 이름이 윈도우 경로 제한에 걸리는 오류 발견 → 센서 데이터만 풀도록 수정 |
+| 11/30 | 교수님 피드백 반영 | "Opus 말고 Sonnet 쓰라고 하셨어" | LLM 에이전트 모델 변경 | 시나리오 ④를 Sonnet으로 다시 실행해서 같은 결론(0.81)인지 확인 |
+| 11/30 | 소리·허벅지 모델 | 노트북 스피커로 큐 소리, 휴대폰 시연 준비 | `src/cue_player.py`, 허벅지 1개 모델 | 허벅지 모델은 시나리오 ③(행동 안 함)에서 실패 → **고치지 않고 "센서 1개의 한계"로 발표하기로 결정** |
+
+### 15주차
+| 날짜 | 한 일 | 내가 한 요청 (요약) | AI 결과 | 내가 확인하거나 바꾼 것 |
+|---|---|---|---|---|
+| 12/2~3 | Milestone 2 다이어그램 | 교수님 프롬프트로 Gemini 다이어그램 | (Claude) 프롬프트를 코드에 맞게 갱신, 정확한 기준 그림 수정 | Gemini 그림을 기준 그림과 대조해서 틀린 곳을 고친 뒤 제출 |
+| 12/3 | 휴대폰 데이터 | 내가 phyphox로 녹화한 파일 4개 전달 | `scripts/import_phone.py`, `check_phone.py`, `run_demo.py --phone` | AI가 정한 데모 구간(서기·떨기 시각)이 실제와 달라서 정정 (아래 후보 I) |
+| 12/9 | 시연 영상 | "녹화하는 방법 알려줘", "영상 작업해줘" | 화면 녹화 + 실험 영상을 소리로 시각 맞춰 60초 영상 | 영상 장면을 보다가 대시보드 버그(후보 J)와 한국어 화면 문제 발견 → 대시보드를 영어로 바꾸고 다시 녹화 |
+| 12/9 | 발표 슬라이드 | "슬라이드 만들어줘" (교수님 템플릿) | `scripts/make_slides.py`로 템플릿 채움 | 문제의 근거 숫자(47%, Macht 2007)는 PubMed에서 논문 확인. 이름·학번과 GitHub 링크는 직접 넣음 |
 
 ---
 
@@ -58,7 +79,9 @@
    → 어떤 부분이 실제 데이터로 검증 가능한지 구분하게 됨.
 4. (11/11) 슬라이드 예시와 겹치지 않는 주제를 요구한 프롬프트
    → 그대로 따라 하지 않고 나만의 주제를 정하게 됨.
-5. (12주차 이후 추가)
+5. **"개인 보정으로 오탐을 줄일 수 있는지 먼저 검증하자"** (11/22, 요약)
+   → 그럴듯한 개선안을 바로 넣지 않고 실험으로 먼저 확인하게 함. 결과는 "효과 없음"이었고, 그대로 기록하고 접음.
+6. (후보) **"Opus 말고 Sonnet 쓰라고 하셨어"** (11/30) → 교수님 피드백을 반영하고, 바꾼 뒤 같은 결론이 나오는지 다시 실행해서 확인.
 
 ---
 
@@ -73,13 +96,32 @@
 | G | 임계값 0.81의 효과를 **"S04 큐 10분당 4.93 → 0.42회(91% 감소)"**라고 보고하고 design.md·todo.md에도 적었다. 시험 스크립트가 결과의 "마지막 칸"을 출력했는데 그 칸은 S04 큐가 아니라 **보호자 알림** 숫자였다. 실제는 4.93 → 3.19회(35% 감소). | 시나리오 ④에서 실제 Claude가 같은 도구를 불렀을 때 3.19가 나와서 앞뒤가 안 맞음을 발견 | 문서 수정. 결과를 위치(마지막 칸)가 아니라 이름으로 꺼내야 한다는 교훈 |
 | H | (제품 안의 LLM) 시나리오 ④에서 Claude 에이전트가 메모에 "걷는 중 오탐에는 보행 게이트를 검토"라고 남겼다. 14주차에 이미 시험해서 실패한 방법이다. | 결과 문서의 메모를 읽다가 발견 | LLM은 지난 실험을 모름 → 시스템 프롬프트에 "이미 실패한 방법" 목록 추가 |
 | E | 모델을 `n_jobs=-1`(멀티코어)로 저장해서, 실시간처럼 윈도우 1개씩 예측하면 **19ms**가 걸려 목표(10ms)를 넘었다. | 시뮬레이터에서 윈도우마다 추론 시간을 출력해 봄 | 1코어로 바꿔 1.5ms. 배치 평가 속도와 실시간 속도는 다르다는 교훈 |
+| I | 휴대폰 데모의 구간 시각(서기 33초, 떨기 36초부터)을 정했는데 실제보다 늦었다. 걷기 리듬 값은 2초 윈도우라 늦게 바뀌는데 그걸 기준으로 삼았다. 실제는 서기 25초, 떨기 35~50초. | 내가 직접 한 동작과 맞지 않아서 지적 → 가속도 크기와 실험 영상을 나란히 놓고 다시 확인 | 구간 시각 정정. 정답 구간은 모델 출력이 아니라 독립된 근거(영상)로 정해야 한다는 교훈 |
+| J | 허벅지 1개 모드를 만들면서 엣지는 임계값 0.75를 쓰는데, 대시보드는 설정 파일의 0.8을 그대로 그렸다(그래프의 빨간 선과 숫자가 틀림). | 시연 영상 장면을 보다가 결정 로그의 "임계값 0.75"와 화면의 0.8이 다른 것을 발견 | 엣지가 보낸 값을 표시하도록 수정 후 다시 녹화 |
 
-> 추천: **A**. 설계 자체를 바꾼 사례이고, "AI가 그럴듯하게 제안해도 데이터로 검증할 수 있는지 따져봐야 한다"는 교훈이 분명하다.
+> 최종 선택: **A** (발표 슬라이드 3과 같음). 설계 자체를 바꾼 사례이고, "AI가 그럴듯하게 제안해도 데이터로 검증할 수 있는지 따져봐야 한다"는 교훈이 분명하다.
 
 ---
 
-## 5. 최종 진술서 (15주차에 작성)
-- 사용 도구:
-- 핵심 프롬프트 5개:
-- AI가 틀린 것 1개와 발견 방법:
-- 내가 직접 한 것과 AI에게 맡긴 것의 구분:
+## 5. Final AI-use statement (English, for submission)
+
+**Tools**
+- **Claude Code** (VS Code extension, Claude Opus): planning, drafting documents, and writing most of the code (feature extraction, model training, MQTT edge node, both agent layers, dashboard, test scenarios, video and slide scripts).
+- **Gemini**: the Milestone 2 system diagram, made with the professor's prompt and then corrected against a reference diagram drawn from the code.
+- **Claude API inside the product** (`src/llm_agent.py`, Claude Sonnet 5.5): part of the system, not a development tool. After a session it reads only summaries of the decision log, tests a new threshold by replay, and applies small changes or asks a human to approve.
+
+**Five key prompts** (quoted or summarised from Korean)
+1. "How can you train and test the agent with only public data?" This exposed that a tempo-learning bandit could never be tested on recordings, and the design changed.
+2. "Check whether your email includes everything the professor's notice asks for." Comparing the draft with the original notice caught a missing item and a wrong deadline.
+3. "Explain again how the cue tempo can be adjusted." This separated what the data can verify (personal walking pace) from what it cannot (whether a tempo helps recovery).
+4. "Suggest topics that do not copy the examples on the course slide." This led to my own topic instead of the fall-detection example.
+5. "Before adding personal calibration, test whether it actually reduces false cues." The experiment showed no benefit, so it was recorded and dropped.
+
+**One thing the AI got wrong, and how I caught it**
+In planning, Claude proposed a bandit that learns which metronome tempo shortens each freeze, as the core "agentic" feature. When I asked how we would test it on public data, it became clear that we could not: the patients in a recording never hear our cue, so their recovery time cannot depend on our tempo. I removed the bandit and set the tempo from the person's own walking pace, which the data can measure. Lesson: a plausible AI suggestion still needs a way to be tested.
+
+**What I did and what I gave to the AI**
+- *I decided:* the topic and user; which ideas to keep or drop after each experiment (personal calibration, the "walking before" condition, the thigh-only model's limits); the pass criteria for the scenarios; the switch to Sonnet after the professor's feedback; the autonomy limits for the LLM agent.
+- *I did by hand:* the phone recordings and experiment video, spotting that the AI's demo time labels did not match what I had done, screen recordings, the email, portal submissions, and personal details (name, ID, links).
+- *The AI wrote, and I checked by running:* the code and first drafts of documents. I ran every experiment and scenario myself, compared the numbers with the documents, and fixed mismatches (see candidates B–J above).
+- *Data rule:* the AI tools saw only the public Daphnet dataset, my own phone accelerometer recording, and my experiment video (filmed from behind, no face). No one else's data and no health records were given to any AI tool; the videos are not in the repository.
