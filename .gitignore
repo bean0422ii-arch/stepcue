@@ -27,3 +27,9 @@ desktop.ini
 
 # 전처리 결과 (features.py로 다시 생성)
 data/processed/
+
+# 영상 (얼굴이 나올 수 있음, 용량 큼)
+*.mp4
+*.mov
+*.MOV
+video/

@@ -106,13 +106,13 @@ class Agent:
         if self.state == IDLE:
             if not high:
                 if ev["prob_avg"] >= ev["threshold"] - NEAR_MARGIN:
-                    return [self._act(ev, "no_action", f"확률 {ev['prob_avg']:.3f}로 올랐지만 임계값 "
-                                      f"{ev['threshold']} 미만 → 동결로 보지 않고 행동 안 함")]
+                    return [self._act(ev, "no_action", f"probability rose to {ev['prob_avg']:.3f} but is below threshold "
+                                      f"{ev['threshold']} → not a freeze, no action")]
                 self.counts["idle_low"] += 1
                 return []
             if self.require_walking and not walked:
-                return [self._act(ev, "no_action", f"확률 {ev['prob_avg']:.2f}로 높지만 직전 "
-                                  f"{WALK_LOOKBACK:.0f}초 동안 걷지 않음 → 일부러 멈춘 것으로 판단")]
+                return [self._act(ev, "no_action", f"probability {ev['prob_avg']:.2f} is high but no walking in the last "
+                                  f"{WALK_LOOKBACK:.0f} s → treated as a deliberate stop")]
             return self._start_cue(ev, t)
 
         # CUEING 또는 ESCALATED
@@ -120,26 +120,26 @@ class Agent:
         if self.below >= RECOVER_WINDOWS:
             dur = t - self.cue_t
             self.state = IDLE
-            return [self._act(ev, "cue_stop", f"확률이 임계값 아래로 {RECOVER_WINDOWS}윈도우 연속 → 회복 "
-                              f"(큐 {dur:.1f}초)")]
+            return [self._act(ev, "cue_stop", f"probability below threshold for {RECOVER_WINDOWS} windows → recovered "
+                              f"(cue lasted {dur:.1f} s)")]
         acts, dur = [], t - self.cue_t
         if self.state == CUEING and dur > ESCALATE_AFTER:
             self.state = ESCALATED
             self.bpm = int(round(self.bpm * ESCALATE_TEMPO))
-            acts.append(self._act(ev, "cue_escalate", f"큐 시작 후 {dur:.1f}초 동안 회복 안 됨 → "
-                                  f"템포 {ESCALATE_TEMPO:.0%}로 낮추고 진동 추가", bpm=self.bpm, vibrate=True))
+            acts.append(self._act(ev, "cue_escalate", f"not recovered {dur:.1f} s after cue start → "
+                                  f"tempo lowered to {ESCALATE_TEMPO:.0%} + vibration", bpm=self.bpm, vibrate=True))
         if dur > NOTIFY_AFTER and not self.notified:
             self.notified = True
             acts.append(self._act(ev, "notify_caregiver",
-                                  f"동결이 {dur:.0f}초째 계속됨 → 낙상 위험, 보호자 알림"))
+                                  f"freeze has lasted {dur:.0f} s → fall risk, caregiver alerted"))
         return acts
 
     def _start_cue(self, ev: dict, t: float) -> list[dict]:
         self.state, self.cue_t, self.below, self.notified = CUEING, t, 0, False
         self.bpm = self.base_bpm()
-        known = "개인 걸음 속도" if self.cadences else "기본값(걸음 속도 아직 모름)"
-        acts = [self._act(ev, "cue_start", f"동결 확률 {ev['prob_avg']:.3f} ≥ {ev['threshold']} "
-                          f"→ 메트로놈 {self.bpm}bpm ({known})", bpm=self.bpm, vibrate=False)]
+        known = "personal cadence" if self.cadences else "default, cadence not known yet"
+        acts = [self._act(ev, "cue_start", f"FoG probability {ev['prob_avg']:.3f} ≥ {ev['threshold']} "
+                          f"→ metronome {self.bpm} bpm ({known})", bpm=self.bpm, vibrate=False)]
         self.cue_starts.append(t)
         while self.cue_starts and t - self.cue_starts[0] > NOTIFY_SPAN:
             self.cue_starts.popleft()
@@ -147,8 +147,8 @@ class Agent:
         if len(self.cue_starts) >= NOTIFY_COUNT and quiet:
             self.notified = True
             self.freq_notify_t = t
-            acts.append(self._act(ev, "notify_caregiver", f"최근 {NOTIFY_SPAN / 60:.0f}분 안에 "
-                                  f"큐 {len(self.cue_starts)}회 → 동결이 잦음, 보호자 알림"))
+            acts.append(self._act(ev, "notify_caregiver", f"{len(self.cue_starts)} cues in the last "
+                                  f"{NOTIFY_SPAN / 60:.0f} min → frequent freezing, caregiver alerted"))
         return acts
 
     def check_sensor(self, now: float | None = None) -> list[dict]:
@@ -157,8 +157,8 @@ class Agent:
         if self.state == IDLE or self.last_event_wall is None or now - self.last_event_wall < SENSOR_TIMEOUT:
             return []
         self.state = IDLE
-        rec = {"t": None, "source": self.source, "action": "cue_stop", "reason": f"센서 데이터가 {now - self.last_event_wall:.1f}초 "
-               "동안 안 들어옴 → 근거 없는 큐를 막기 위해 중지", "state": self.state}
+        rec = {"t": None, "source": self.source, "action": "cue_stop", "reason": f"no sensor data for {now - self.last_event_wall:.1f} s "
+               "→ cue stopped (no evidence to keep cueing)", "state": self.state}
         self.log_decision(rec)
         return [rec]
 

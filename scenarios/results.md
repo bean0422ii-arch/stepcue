@@ -1,6 +1,6 @@
 # 테스트 시나리오 결과 (①~③)
 
-만든 명령: `.venv\Scripts\python.exe scenarios\run_scenarios.py` · 실행 2026-11-30 17:46 · 임계값 0.8 · 결정 로그 전체는 [logs/](logs/)
+만든 명령: `.venv\Scripts\python.exe scenarios\run_scenarios.py` · 실행 2026-12-09 15:26 · 임계값 0.8 · 결정 로그 전체는 [logs/](logs/)
 
 실제 엣지 코드(특징 추출 → ONNX 추론 → 상태 머신)로 녹화 구간을 재생했다. MQTT 없이 한 프로세스에서 최대 속도로 돌려서 결과가 항상 같다. 엣지 모델은 10명 전체로 학습했으므로 이 구간들은 학습에 쓴 데이터다. 새 사람에 대한 성능은 LOSO 결과([agent_results.md](../docs/agent_results.md))를 본다.
 
@@ -21,13 +21,13 @@
 - 기록된 행동: cue_start → cue_stop
 - `no_action` 기록: 15회
 - 걷기 ↔ 멈춤 전환: 4회 (걷는 중 윈도우 27%)
-- 감지 → 큐 (처리 시간): 1.18 ms
+- 감지 → 큐 (처리 시간): 2.14 ms
 - 동결 시작 → 큐 (참고): 0.83 초
 
 | 통과 기준 | 결과 | 측정 |
 |---|---|---|
 | 큐가 동결 중에 켜짐 | 통과 | t=702.0초 |
-| 감지 → 큐 < 1초 | 통과 | 1.18 ms |
+| 감지 → 큐 < 1초 | 통과 | 2.14 ms |
 | 회복 뒤 큐 중지 | 통과 | 동결 끝 -0.1초 |
 | 강화·알림 없음 | 통과 | 없음 |
 
@@ -35,8 +35,8 @@
 
 | t(초) | 행동 | 확률 | 걷기 | 정답 | 이유 |
 |---|---|---|---|---|---|
-| 702.0 | `cue_start` 130bpm | 0.839 | X | 동결 | 동결 확률 0.839 ≥ 0.8 → 메트로놈 130bpm (개인 걸음 속도) |
-| 703.5 | `cue_stop` | 0.693 | O | 동결 | 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 1.5초) |
+| 702.0 | `cue_start` 130bpm | 0.839 | X | 동결 | FoG probability 0.839 ≥ 0.8 → metronome 130 bpm (personal cadence) |
+| 703.5 | `cue_stop` | 0.693 | O | 동결 | probability below threshold for 2 windows → recovered (cue lasted 1.5 s) |
 
 전체 기록: [logs/1_short_fog.jsonl](logs/1_short_fog.jsonl)
 
@@ -53,13 +53,13 @@
 - 기록된 행동: cue_start → cue_escalate → notify_caregiver → cue_stop
 - `no_action` 기록: 1회
 - 걷기 ↔ 멈춤 전환: 5회 (걷는 중 윈도우 32%)
-- 감지 → 큐 (처리 시간): 1.52 ms
+- 감지 → 큐 (처리 시간): 1.88 ms
 - 동결 시작 → 큐 (참고): 2.17 초
 
 | 통과 기준 | 결과 | 측정 |
 |---|---|---|
 | 큐가 동결 중에 켜짐 | 통과 | t=944.0초 |
-| 감지 → 큐 < 1초 | 통과 | 1.52 ms |
+| 감지 → 큐 < 1초 | 통과 | 1.88 ms |
 | 3초 뒤 강화 (템포 90%, 진동) | 통과 | 큐 후 3.5초, 126 → 113bpm |
 | 동결 중 보호자 알림 | 통과 | 큐 후 10.5초 (동결 끝 -1.5초) |
 | 순서: 시작 → 강화 → 알림 | 통과 | cue_start → cue_escalate → notify_caregiver |
@@ -68,10 +68,10 @@
 
 | t(초) | 행동 | 확률 | 걷기 | 정답 | 이유 |
 |---|---|---|---|---|---|
-| 944.0 | `cue_start` 126bpm | 0.865 | O | 동결 | 동결 확률 0.865 ≥ 0.8 → 메트로놈 126bpm (개인 걸음 속도) |
-| 947.5 | `cue_escalate` 113bpm +진동 | 0.879 | X | 동결 | 큐 시작 후 3.5초 동안 회복 안 됨 → 템포 90%로 낮추고 진동 추가 |
-| 954.5 | `notify_caregiver` | 0.835 | X | 동결 | 동결이 10초째 계속됨 → 낙상 위험, 보호자 알림 |
-| 956.5 | `cue_stop` | 0.663 | X | 정상 | 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 12.5초) |
+| 944.0 | `cue_start` 126bpm | 0.865 | O | 동결 | FoG probability 0.865 ≥ 0.8 → metronome 126 bpm (personal cadence) |
+| 947.5 | `cue_escalate` 113bpm +진동 | 0.879 | X | 동결 | not recovered 3.5 s after cue start → tempo lowered to 90% + vibration |
+| 954.5 | `notify_caregiver` | 0.835 | X | 동결 | freeze has lasted 10 s → fall risk, caregiver alerted |
+| 956.5 | `cue_stop` | 0.663 | X | 정상 | probability below threshold for 2 windows → recovered (cue lasted 12.5 s) |
 
 전체 기록: [logs/2_long_fog.jsonl](logs/2_long_fog.jsonl)
 
@@ -98,12 +98,12 @@
 
 | t(초) | 행동 | 확률 | 걷기 | 정답 | 이유 |
 |---|---|---|---|---|---|
-| 1351.5 | `no_action` | 0.722 | O | 정상 | 확률 0.722로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
-| 1352.0 | `no_action` | 0.771 | O | 정상 | 확률 0.771로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
-| 1352.5 | `no_action` | 0.735 | O | 정상 | 확률 0.735로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
-| 1353.0 | `no_action` | 0.660 | O | 정상 | 확률 0.660로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
-| 1378.5 | `no_action` | 0.797 | O | 정상 | 확률 0.797로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
-| 1399.5 | `no_action` | 0.792 | X | 정상 | 확률 0.792로 올랐지만 임계값 0.8 미만 → 동결로 보지 않고 행동 안 함 |
+| 1351.5 | `no_action` | 0.722 | O | 정상 | probability rose to 0.722 but is below threshold 0.8 → not a freeze, no action |
+| 1352.0 | `no_action` | 0.771 | O | 정상 | probability rose to 0.771 but is below threshold 0.8 → not a freeze, no action |
+| 1352.5 | `no_action` | 0.735 | O | 정상 | probability rose to 0.735 but is below threshold 0.8 → not a freeze, no action |
+| 1353.0 | `no_action` | 0.660 | O | 정상 | probability rose to 0.660 but is below threshold 0.8 → not a freeze, no action |
+| 1378.5 | `no_action` | 0.797 | O | 정상 | probability rose to 0.797 but is below threshold 0.8 → not a freeze, no action |
+| 1399.5 | `no_action` | 0.792 | X | 정상 | probability rose to 0.792 but is below threshold 0.8 → not a freeze, no action |
 
 전체 기록: [logs/3_no_action.jsonl](logs/3_no_action.jsonl)
 

@@ -21,7 +21,7 @@ from import_phone import DEMO_NOTE, SEGMENTS, load_phone  # noqa: E402
 LOG_DIR = ROOT / "scenarios" / "logs"
 DOC = ROOT / "docs" / "phone_results.md"
 WANT = {"walk": "큐 0회", "stand": "큐 0회", "freeze": "큐 시작 (흉내 동결 감지)",
-        "demo": "36~52초 떨기에서만 큐, 다른 구간은 0회"}
+        "demo": "35~50초 떨기에서만 큐, 다른 구간은 0회"}
 
 
 def run(name: str) -> dict:

@@ -69,7 +69,7 @@ Two rule-based ideas to cut false cues failed and were dropped, with the evidenc
 
 - **Data:** 10 people from one public dataset; the "wearable" is a replay. Clips in the scenarios were also in the edge model's training data, so they check the agent's actions; performance on new people comes from the leave-one-subject-out numbers.
 - **False cues:** still above target. Scenario ④ tunes and checks on the same recording of the same person, so its improvement is optimistic.
-- **Smartphone:** in a live-style replay of a phone recording, the mimicked freeze was caught about 1 s after it began and the cue stopped when it ended, but the thigh model gave short false cues while standing still and walking (the phone's rest noise is stronger than the Daphnet sensor's, so stillness looks like a small tremble). A mimicked freeze is not a real one.
+- **Smartphone:** in a live-style replay of a phone recording, the mimicked freeze was caught about 2 s after it began (one 2 s window) and the cue stopped 2 s after walking resumed, but the thigh model gave short false cues while standing still and walking (the phone's rest noise is stronger than the Daphnet sensor's, so stillness looks like a small tremble). A mimicked freeze is not a real one.
 - **Cue effect:** recorded patients cannot hear our cue, so whether a tempo helps recovery cannot be tested; tempo is set from the person's cadence instead.
 
 ## Repository

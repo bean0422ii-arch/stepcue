@@ -26,10 +26,10 @@
 
 행동 4개, no_action 10개
 
-- 5.0초 `cue_start`: 동결 확률 0.849 ≥ 0.75 → 메트로놈 100bpm (기본값(걸음 속도 아직 모름))
-- 7.0초 `cue_stop`: 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 2.0초)
-- 11.0초 `cue_start`: 동결 확률 0.828 ≥ 0.75 → 메트로놈 100bpm (기본값(걸음 속도 아직 모름))
-- 12.5초 `cue_stop`: 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 1.5초)
+- 5.0초 `cue_start`: FoG probability 0.849 ≥ 0.75 → metronome 100 bpm (default, cadence not known yet)
+- 7.0초 `cue_stop`: probability below threshold for 2 windows → recovered (cue lasted 2.0 s)
+- 11.0초 `cue_start`: FoG probability 0.828 ≥ 0.75 → metronome 100 bpm (default, cadence not known yet)
+- 12.5초 `cue_stop`: probability below threshold for 2 windows → recovered (cue lasted 1.5 s)
 
 ## freeze (임계값 0.75)
 
@@ -41,31 +41,31 @@
 
 행동 3개, no_action 0개
 
-- 5.0초 `cue_start`: 동결 확률 0.855 ≥ 0.75 → 메트로놈 100bpm (기본값(걸음 속도 아직 모름))
-- 8.5초 `cue_escalate`: 큐 시작 후 3.5초 동안 회복 안 됨 → 템포 90%로 낮추고 진동 추가
-- 15.5초 `notify_caregiver`: 동결이 10초째 계속됨 → 낙상 위험, 보호자 알림
+- 5.0초 `cue_start`: FoG probability 0.855 ≥ 0.75 → metronome 100 bpm (default, cadence not known yet)
+- 8.5초 `cue_escalate`: not recovered 3.5 s after cue start → tempo lowered to 90% + vibration
+- 15.5초 `notify_caregiver`: freeze has lasted 10 s → fall risk, caregiver alerted
 
 ## demo (임계값 0.75)
 
-기대: 36~52초 떨기에서만 큐, 다른 구간은 0회
+기대: 35~50초 떨기에서만 큐, 다른 구간은 0회
 
-demo 라벨: 계획(서기 20초, 떨기 30~45초)과 달리 서기를 짧게 하고 떨기를 늦게 시작한 것을 녹화자가 확인함. 실제 시각은 신호에서 읽음 (걸음 리듬이 끊긴 33초, 떨림 36~52초). 모델 출력에 맞춘 것이 아니라 녹화자의 확인 + 걸음 리듬·가속도 신호 기준
+demo 라벨: 계획(걷기 0, 서기 20, 떨기 30~45초)보다 처음 걷기가 5초 길었다. 실제 시각은 모델 출력이 아니라 폰 가속도의 흔들림 크기(25.0초에 멈춤, 35.0초에 떨림 시작)와 함께 찍은 실험 영상(영상 + 3.2초 = 데이터, 움직임 상관 0.76, 50초에 다시 걷기)으로 정함
 
 | 구간 | 평균 확률 최대 | 평균 확률 평균 | 임계값 넘은 윈도우 | 걸음 속도 중앙값(bpm) |
 |---|---|---|---|---|
-| 3~33초 걷기 | 0.82 | 0.37 | 2/57 | 95 |
-| 33~36초 서기 | 0.45 | 0.21 | 0/6 | - |
-| 36~52초 떨기 (모방 동결) | 0.86 | 0.83 | 29/32 | - |
-| 52~70초 다시 걷기 | 0.85 | 0.47 | 3/35 | 90 |
+| 3~25초 걷기 | 0.77 | 0.37 | 1/41 | 97 |
+| 25~35초 서기 | 0.82 | 0.34 | 1/20 | 91 |
+| 35~50초 떨기 (모방 동결) | 0.86 | 0.81 | 27/30 | - |
+| 50~70초 다시 걷기 | 0.86 | 0.50 | 5/39 | 90 |
 
 행동 9개, no_action 6개
 
-- 5.0초 `cue_start`: 동결 확률 0.766 ≥ 0.75 → 메트로놈 100bpm (기본값(걸음 속도 아직 모름))
-- 6.0초 `cue_stop`: 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 1.0초)
-- 26.5초 `cue_start`: 동결 확률 0.823 ≥ 0.75 → 메트로놈 91bpm (개인 걸음 속도)
-- 27.5초 `cue_stop`: 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 1.0초)
-- 37.0초 `cue_start`: 동결 확률 0.852 ≥ 0.75 → 메트로놈 91bpm (개인 걸음 속도)
-- 37.0초 `notify_caregiver`: 최근 10분 안에 큐 3회 → 동결이 잦음, 보호자 알림
-- 40.5초 `cue_escalate`: 큐 시작 후 3.5초 동안 회복 안 됨 → 템포 90%로 낮추고 진동 추가
-- 52.0초 `cue_stop`: 확률이 임계값 아래로 2윈도우 연속 → 회복 (큐 15.0초)
-- 68.5초 `cue_start`: 동결 확률 0.819 ≥ 0.75 → 메트로놈 90bpm (개인 걸음 속도)
+- 5.0초 `cue_start`: FoG probability 0.766 ≥ 0.75 → metronome 100 bpm (default, cadence not known yet)
+- 6.0초 `cue_stop`: probability below threshold for 2 windows → recovered (cue lasted 1.0 s)
+- 26.5초 `cue_start`: FoG probability 0.823 ≥ 0.75 → metronome 91 bpm (personal cadence)
+- 27.5초 `cue_stop`: probability below threshold for 2 windows → recovered (cue lasted 1.0 s)
+- 37.0초 `cue_start`: FoG probability 0.852 ≥ 0.75 → metronome 91 bpm (personal cadence)
+- 37.0초 `notify_caregiver`: 3 cues in the last 10 min → frequent freezing, caregiver alerted
+- 40.5초 `cue_escalate`: not recovered 3.5 s after cue start → tempo lowered to 90% + vibration
+- 52.0초 `cue_stop`: probability below threshold for 2 windows → recovered (cue lasted 15.0 s)
+- 68.5초 `cue_start`: FoG probability 0.819 ≥ 0.75 → metronome 90 bpm (personal cadence)
