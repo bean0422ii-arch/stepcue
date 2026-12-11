@@ -1,16 +1,16 @@
 # 시나리오 ④ 오탐 피드백 학습 결과
 
-실행: `.venv\Scripts\python.exe scenarios\scenario4_feedback.py` · 2026-11-30 17:15 · 모델 `claude-sonnet-5-5` · 결과 **통과**
+실행: `.venv\Scripts\python.exe scenarios\scenario4_feedback.py` · 2026-12-11 15:29 · 모델 `claude-sonnet-5-5` · 결과 **통과**
 
 동결이 없는 S04 R01(51분)을 실제 엣지 코드로 두 번 재생했다. 1회차에서 가상 사용자가 "잘못된 큐였어요"를 누르고(대시보드와 같은 규칙: 큐가 켜졌다 꺼질 때까지 정답 레이블에 동결이 없으면), LLM 에이전트가 그 기록만 읽고 임계값을 정했다. 원시 가속도는 보내지 않았다.
 
 | 통과 기준 | 결과 | 측정 |
 |---|---|---|
-| LLM이 실제로 실행됨 (Claude API) | 통과 | ok |
-| 임계값 변경이 기록표에 남음 | 통과 | 0.8 → 0.81 |
-| 2회차 잘못된 큐 감소 | 통과 | 16 → 13회 |
-| 동결 환자 구간 ①② 여전히 통과 | 통과 | ① 통과, ② 통과 |
-| LOSO 재생 감지율 하락 ≤ 5%p | 통과 | 80.6% → 77.6% (-3.0%p) |
+| LLM actually ran (Claude API) | 통과 | ok |
+| Threshold change recorded | 통과 | 0.8 → 0.81 |
+| Fewer wrong cues in run 2 | 통과 | 16 → 13 |
+| FoG clips ① ② still pass | 통과 | ① pass, ② pass |
+| LOSO replay detection drop ≤ 5 pp | 통과 | 80.6% → 77.6% (-3.0 pp) |
 
 ## 1회차 → 2회차
 
@@ -23,44 +23,47 @@
 
 ## LLM 에이전트가 한 일
 
-상태 `ok`, 도구 호출 9번, 토큰 입력 36,655 / 출력 1,458
+상태 `ok`, 도구 호출 9번, 토큰 입력 31,717 / 출력 1,489
 
 | # | 도구 | 입력 | 결과 |
 |---|---|---|---|
-| 1 | `get_log_summary` | {"last_n": 3} | (생략) |
-| 2 | `get_feedback` | {} | (생략) |
-| 3 | `simulate_threshold` | {"threshold": 0.8} | {"threshold": 0.8, "동결 에피소드 감지율(%)": 80.6, "감지 지연 중앙값(초)": 0.91, "동결 없는 환자(S04·S10) 큐(10분당)": 4.47, "동결 없는 환자 보호자 알림(10분당)": 0.7, "이 사용자(S04) 녹화 전체 큐(10분당)": 4.93} |
-| 4 | `simulate_threshold` | {"threshold": 0.85} | {"threshold": 0.85, "동결 에피소드 감지율(%)": 51.5, "감지 지연 중앙값(초)": 1.89, "동결 없는 환자(S04·S10) 큐(10분당)": 0.98, "동결 없는 환자 보호자 알림(10분당)": 0.14, "이 사용자(S04) 녹화 전체 큐(10분당)": 0.0} |
-| 5 | `simulate_threshold` | {"threshold": 0.82} | {"threshold": 0.82, "동결 에피소드 감지율(%)": 73.8, "감지 지연 중앙값(초)": 1.19, "동결 없는 환자(S04·S10) 큐(10분당)": 2.79, "동결 없는 환자 보호자 알림(10분당)": 0.42, "이 사용자(S04) 녹화 전체 큐(10분당)": 2.03} |
-| 6 | `simulate_threshold` | {"threshold": 0.83} | {"threshold": 0.83, "동결 에피소드 감지율(%)": 68.8, "감지 지연 중앙값(초)": 1.27, "동결 없는 환자(S04·S10) 큐(10분당)": 2.52, "동결 없는 환자 보호자 알림(10분당)": 0.42, "이 사용자(S04) 녹화 전체 큐(10분당)": 2.03} |
-| 7 | `simulate_threshold` | {"threshold": 0.81} | {"threshold": 0.81, "동결 에피소드 감지율(%)": 77.6, "감지 지연 중앙값(초)": 1.05, "동결 없는 환자(S04·S10) 큐(10분당)": 3.63, "동결 없는 환자 보호자 알림(10분당)": 0.42, "이 사용자(S04) 녹화 전체 큐(10분당)": 3.19} |
-| 8 | `set_threshold` | {"threshold": 0.81, "reason": "잘못된 큐 16건 모두 확률 0.80~0.845(중앙 0.815)로 임계값 바로 위에 몰림. 재생: 0.8→0.81에서 감지율 80.6→77.6%(-3.0%p), 이 사용자 큐 4.93→3.19/10분. 0.82는 -6.8%p라 자율 범위 밖."} | {"applied": true, "from": 0.8, "to": 0.81} |
-| 9 | `update_memory` | {"note": "S04(동결 없는 사용자): 잘못된 큐 16/16건이 prob 0.80~0.845에 몰림, 걷기 31%라 걷기 상태와 무관. 0.8→0.81 적용(감지율 80.6→77.6%, 큐 4.93→3.19/10분). 0.82는 73.8%, 0.85는 51.5%(큐 0)라 감지율 손실이 커서 사람 승인 없이는 불가. 다음 세션에서 0.81 효과 확인할 것."} | {"saved": true, "notes": 1} |
+| 1 | `get_log_summary` | {"last_n": 3} | (omitted) |
+| 2 | `get_feedback` | {} | (omitted) |
+| 3 | `simulate_threshold` | {"threshold": 0.8} | {"threshold": 0.8, "fog_episode_detection_pct": 80.6, "median_detection_delay_s": 0.91, "no_fog_people_S04_S10_cues_per_10min": 4.47, "no_fog_people_caregiver_alerts_per_10min": 0.7, "this_user_S04_cues_per_10min": 4.93} |
+| 4 | `simulate_threshold` | {"threshold": 0.85} | {"threshold": 0.85, "fog_episode_detection_pct": 51.5, "median_detection_delay_s": 1.89, "no_fog_people_S04_S10_cues_per_10min": 0.98, "no_fog_people_caregiver_alerts_per_10min": 0.14, "this_user_S04_cues_per_10min": 0.0 |
+| 5 | `simulate_threshold` | {"threshold": 0.82} | {"threshold": 0.82, "fog_episode_detection_pct": 73.8, "median_detection_delay_s": 1.19, "no_fog_people_S04_S10_cues_per_10min": 2.79, "no_fog_people_caregiver_alerts_per_10min": 0.42, "this_user_S04_cues_per_10min": 2.0 |
+| 6 | `simulate_threshold` | {"threshold": 0.83} | {"threshold": 0.83, "fog_episode_detection_pct": 68.8, "median_detection_delay_s": 1.27, "no_fog_people_S04_S10_cues_per_10min": 2.52, "no_fog_people_caregiver_alerts_per_10min": 0.42, "this_user_S04_cues_per_10min": 2.0 |
+| 7 | `simulate_threshold` | {"threshold": 0.81} | {"threshold": 0.81, "fog_episode_detection_pct": 77.6, "median_detection_delay_s": 1.05, "no_fog_people_S04_S10_cues_per_10min": 3.63, "no_fog_people_caregiver_alerts_per_10min": 0.42, "this_user_S04_cues_per_10min": 3.1 |
+| 8 | `set_threshold` | {"threshold": 0.81, "reason": "16/16 wrong cues at prob 0.80-0.845 (median 0.815), just above 0.8. Replay 0.8->0.81: detection 80.6->77.6% (-3.0 pts, within 5), this user cues/10min 4.93->3.19. 0.82 loses 6.8 pts, 0.85 loses 29 pts, so not used."} | {"applied": true, "from": 0.8, "to": 0.81} |
+| 9 | `update_memory` | {"note": "Session 1 (S04R01): 16/16 wrong cues at prob 0.80-0.845, 31% walking, so no walking pattern. Set threshold 0.8->0.81 (replay detection 80.6->77.6%, user cues 4.93->3.19/10min). 0.82 (-6.8 pts) and 0.85 (-29 pts) exceed the detection limit. Next run: check whether wrong cues fall and whether they now appear at higher probs (if so, the threshold cannot fix them)."} | {"saved": true, "notes": 1} |
 
 **LLM의 마지막 설명**
 
-> 잘못된 큐 피드백 16건이 모두 확률 0.80~0.845(중앙값 0.815)에 몰려 있었습니다. 임계값 바로 위에 몰려 있어서 임계값을 올리면 효과가 있는 패턴입니다. 걷기 비율은 31%였습니다.
+> I raised the threshold from 0.80 to 0.81. All 16 wrong-cue records came from one session and clustered just above the old threshold. Their probabilities ran from 0.80 to 0.845, with a median of 0.815. Only 31% of them happened while walking, so walking state doesn't explain them.
 > 
-> 재생 결과는 다음과 같습니다.
+> The replay results, with 0.80 as the baseline:
 > 
-> | 임계값 | 동결 감지율 | 이 사용자 큐 (10분당) |
+> | Threshold | FoG detection | This user's cues per 10 min |
 > |---|---|---|
 > | 0.80 | 80.6% | 4.93 |
 > | 0.81 | 77.6% | 3.19 |
 > | 0.82 | 73.8% | 2.03 |
-> | 0.85 | 51.5% | 0 |
+> | 0.83 | 68.8% | 2.03 |
+> | 0.85 | 51.5% | 0.0 |
 > 
-> 0.82는 감지율이 6.8%p 떨어져 자율 범위(5%p)를 넘고, 0.85는 29%p 떨어집니다. 그래서 감지율 손실이 3.0%p인 0.81만 직접 적용했습니다. 0.81에서도 큐는 4.93에서 3.19회로 줄었습니다. 메모에는 이 패턴과 시도한 값들의 결과를 남겼습니다. 다음 세션에서 0.81의 효과를 확인해야 합니다.
+> I chose 0.81 because it is the only value that cuts this user's cues without losing more than 5 points of detection. It costs 3.0 points of detection and removes about 35% of this user's cues. 0.82 loses 6.8 points, which is over the autonomy limit, and 0.85 loses 29 points, which is too much risk of missing a real freeze.
+> 
+> I saved a note for the next run. It should check whether wrong cues have dropped and whether any now appear at higher probabilities, which the threshold can't fix.
 
 **임계값 변경 기록표** (`logs/threshold_changes.jsonl`)
 
 | 변경 | 승인 | 적용 | 예상 효과(재생) | 적용 후 효과(2회차) | 이유 |
 |---|---|---|---|---|---|
-| 0.8 → 0.81 | 자율 적용 | True | {"동결 에피소드 감지율(%)": 77.6, "감지 지연 중앙값(초)": 1.05, "동결 없는 환자(S04·S10) 큐(10분당)": 3.63, "동결 없는 환자 보호자 알림(10분당)": 0.42, "이 사용자(S04) 녹화 전체 큐(10분당)": 3.19} | {"session": "S04R01", "start": "2026-11-30 17:15:06", "큐": 13, "잘못된 큐": 13} | 잘못된 큐 16건 모두 확률 0.80~0.845(중앙 0.815)로 임계값 바로 위에 몰림. 재생: 0.8→0.81에서 감지율 80.6→77.6%(-3.0%p), 이 사용자 큐 4.93→3.19/10분. 0.82는 -6.8%p라 자율 범위 밖. |
+| 0.8 → 0.81 | 자율 적용 | True | {"fog_episode_detection_pct": 77.6, "median_detection_delay_s": 1.05, "no_fog_people_S04_S10_cues_per_10min": 3.63, "no_fog_people_caregiver_alerts_per_10min": 0.42, "this_user_S04_cues_per_10min": 3.19} | {"session": "S04R01", "start": "2026-12-11 15:29:50", "cues": 13, "wrong_cues": 13} | 16/16 wrong cues at prob 0.80-0.845 (median 0.815), just above 0.8. Replay 0.8->0.81: detection 80.6->77.6% (-3.0 pts, within 5), this user cues/10min 4.93->3.19. 0.82 loses 6.8 pts, 0.85 loses 29 pts, so not used. |
 
 **사용자 메모** (`config/user_memory.json`, 다음 실행 때 LLM이 먼저 읽음)
 
-- S04(동결 없는 사용자): 잘못된 큐 16/16건이 prob 0.80~0.845에 몰림, 걷기 31%라 걷기 상태와 무관. 0.8→0.81 적용(감지율 80.6→77.6%, 큐 4.93→3.19/10분). 0.82는 73.8%, 0.85는 51.5%(큐 0)라 감지율 손실이 커서 사람 승인 없이는 불가. 다음 세션에서 0.81 효과 확인할 것.
+- Session 1 (S04R01): 16/16 wrong cues at prob 0.80-0.845, 31% walking, so no walking pattern. Set threshold 0.8->0.81 (replay detection 80.6->77.6%, user cues 4.93->3.19/10min). 0.82 (-6.8 pts) and 0.85 (-29 pts) exceed the detection limit. Next run: check whether wrong cues fall and whether they now appear at higher probs (if so, the threshold cannot fix them).
 
 ## 안전 확인: 동결을 놓치지 않는가
 

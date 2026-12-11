@@ -34,11 +34,11 @@ PY = sys.executable
 LOGS = ROOT / "logs"
 DASH_PORT = 8501
 # scenarios/run_scenarios.py의 SCENARIOS와 같은 구간
-SEGMENTS = {1: ("S05", "R01", 686, 27, "① 짧은 동결 → 큐 → 회복 → 중지"),
-            2: ("S02", "R01", 936, 28, "② 긴 동결 → 큐 강화 → 보호자 알림"),
-            3: ("S04", "R01", 1345, 60, "③ 동결 없는 사람이 걷다 서기 반복 → 행동하지 않음")}
-ACTION_TEXT = {"cue_start": "큐 시작", "cue_escalate": "큐 강화", "cue_stop": "큐 중지",
-               "notify_caregiver": "보호자 알림"}
+SEGMENTS = {1: ("S05", "R01", 686, 27, "① short freeze → cue → recovery → stop"),
+            2: ("S02", "R01", 936, 28, "② long freeze → escalated cue → caregiver alert"),
+            3: ("S04", "R01", 1345, 60, "③ person without FoG stopping and starting → no action")}
+ACTION_TEXT = {"cue_start": "CUE START", "cue_escalate": "CUE ESCALATE", "cue_stop": "CUE STOP",
+               "notify_caregiver": "CAREGIVER ALERT"}
 
 
 def port_open(port: int) -> bool:
@@ -53,7 +53,7 @@ def wait_for(check, timeout: float, what: str):
         if check():
             return
         time.sleep(0.3)
-    raise SystemExit(f"{what}이(가) {timeout:.0f}초 안에 준비되지 않았습니다. logs/demo_*.log를 확인하세요.")
+    raise SystemExit(f"{what} was not ready within {timeout:.0f} s. Check logs/demo_*.log.")
 
 
 def start(name: str, args: list[str]) -> subprocess.Popen:
@@ -79,38 +79,38 @@ def main():
     if a.phone:
         a.sensor = "thigh"          # 폰 = 바지 주머니 = 허벅지 센서 1개
         if not (ROOT / "data" / "raw" / "phone" / f"{a.phone}_64hz.csv").exists():
-            raise SystemExit(f"폰 녹화가 없습니다: data/raw/phone/{a.phone}_64hz.csv "
-                             "(먼저 실행: .venv\\Scripts\\python.exe scripts\\import_phone.py)")
+            raise SystemExit(f"No phone recording: data/raw/phone/{a.phone}_64hz.csv "
+                             "(run first: .venv\\Scripts\\python.exe scripts\\import_phone.py)")
     elif not (ROOT / "data" / "raw" / "dataset_fog_release").exists():
-        raise SystemExit("데이터가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe scripts\\download_data.py")
+        raise SystemExit("No data. Run first: .venv\\Scripts\\python.exe scripts\\download_data.py")
     LOGS.mkdir(exist_ok=True)
     procs = []
     try:
         if port_open(PORT):
-            print(f"[1/4] MQTT 브로커: {HOST}:{PORT}에 이미 실행 중인 브로커를 사용", flush=True)
+            print(f"[1/4] MQTT broker: using the broker already running on {HOST}:{PORT}", flush=True)
         else:
             procs.append(start("broker", [PY, "src/broker.py"]))
-            wait_for(lambda: port_open(PORT), 15, "MQTT 브로커")
-            print(f"[1/4] MQTT 브로커 시작: {HOST}:{PORT}", flush=True)
+            wait_for(lambda: port_open(PORT), 15, "MQTT broker")
+            print(f"[1/4] MQTT broker started: {HOST}:{PORT}", flush=True)
 
         procs.append(start("edge", [PY, "src/edge_node.py", "--sensor", a.sensor]))
         edge_log = LOGS / "demo_edge.log"
-        wait_for(lambda: "구독" in edge_log.read_text(encoding="utf-8", errors="ignore"), 60, "엣지 노드")
-        model = "models/rf.onnx, 3센서" if a.sensor == "all" else "models/rf_thigh.onnx, 허벅지 1개"
-        print(f"[2/4] 엣지 노드 + 에이전트 시작 (모델 {model}, 설정 config/user.json)", flush=True)
+        wait_for(lambda: "구독" in edge_log.read_text(encoding="utf-8", errors="ignore"), 60, "Edge node")
+        model = "models/rf.onnx, 3 sensors" if a.sensor == "all" else "models/rf_thigh.onnx, thigh only"
+        print(f"[2/4] Edge node + agent started (model {model}, settings config/user.json)", flush=True)
         if not a.no_sound:
             procs.append(start("sound", [PY, "src/cue_player.py"]))
-            print("      큐 플레이어 시작: 노트북 스피커로 메트로놈 (끄려면 --no-sound)", flush=True)
+            print("      Cue player started: metronome on the laptop speaker (--no-sound to turn off)", flush=True)
 
         if port_open(DASH_PORT):
-            print(f"[3/4] 대시보드가 이미 실행 중: http://localhost:{DASH_PORT}", flush=True)
+            print(f"[3/4] Dashboard already running: http://localhost:{DASH_PORT}", flush=True)
         else:
             procs.append(start("dashboard", [PY, "-m", "streamlit", "run", "dashboard/app.py",
                                              "--server.headless", "true", "--server.port", str(DASH_PORT),
                                              "--server.address", "localhost",
                                              "--browser.gatherUsageStats", "false"]))
-            wait_for(lambda: port_open(DASH_PORT), 60, "대시보드")
-            print(f"[3/4] 대시보드 시작: http://localhost:{DASH_PORT}", flush=True)
+            wait_for(lambda: port_open(DASH_PORT), 60, "Dashboard")
+            print(f"[3/4] Dashboard started: http://localhost:{DASH_PORT}", flush=True)
         if not a.no_browser:
             webbrowser.open(f"http://localhost:{DASH_PORT}")
         time.sleep(4)                                   # 대시보드가 MQTT에 붙을 시간
@@ -119,18 +119,18 @@ def main():
             d = json.loads(msg.payload)
             if d["action"] in ACTION_TEXT:
                 bpm = f" {d['bpm']}bpm" if d.get("bpm") else ""
-                print(f"    >>> [{ACTION_TEXT[d['action']]}{bpm}{' +진동' if d.get('vibrate') else ''}] "
+                print(f"    >>> [{ACTION_TEXT[d['action']]}{bpm}{' + vibration' if d.get('vibrate') else ''}] "
                       f"{d['reason']}", flush=True)
         watcher = connect("demo-watch")
         watcher.on_message = on_action
         watcher.subscribe(TOPIC_ACTION)
 
         if a.phone:
-            print(f"[4/4] 재생: 스마트폰 녹화 {a.phone} (허벅지 1개, 실시간)", flush=True)
+            print(f"[4/4] Replaying: smartphone recording {a.phone} (thigh only, real time)", flush=True)
             sim = ["--phone", a.phone, "--start", str(a.start), "--duration", str(a.duration)]
         else:
             subj, run, st, dur, title = SEGMENTS[a.scenario]
-            print(f"[4/4] 재생: {title}  ({subj} {run} {st}~{st + dur}초, 실시간)", flush=True)
+            print(f"[4/4] Replaying: {title}  ({subj} {run} {st}-{st + dur} s, real time)", flush=True)
             sim = ["--subject", subj, "--run", run, "--start", str(st), "--duration", str(dur)]
         subprocess.run([PY, "src/simulator.py", *sim, "--mqtt"], cwd=ROOT,
                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
@@ -139,13 +139,13 @@ def main():
         watcher.loop_stop()
         if a.once:
             return
-        print(f"\n재생 끝. 대시보드(http://localhost:{DASH_PORT})는 계속 떠 있습니다. "
-              "Ctrl+C를 누르면 모두 종료합니다.", flush=True)
+        print(f"\nReplay finished. The dashboard (http://localhost:{DASH_PORT}) stays open. "
+              "Press Ctrl+C to stop everything.", flush=True)
         while all(p.poll() is None for p in procs):
             time.sleep(1)
-        print("백그라운드 프로그램 하나가 멈췄습니다. logs/demo_*.log를 확인하세요.")
+        print("A background program stopped. Check logs/demo_*.log.")
     except KeyboardInterrupt:
-        print("\n종료합니다.")
+        print("\nStopping.")
     finally:
         for p in procs:
             p.terminate()

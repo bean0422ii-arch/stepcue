@@ -51,7 +51,7 @@ def replay_phone(name: str, start: float = 0.0, duration: float | None = None,
     """스마트폰 녹화(64Hz로 변환된 파일)를 같은 형식으로 내보낸다. acc는 허벅지 3축(mg)."""
     path = ROOT / "data" / "raw" / "phone" / f"{name}_64hz.csv"
     if not path.exists():
-        raise SystemExit(f"{path} 없음. 먼저 실행: .venv\\Scripts\\python.exe scripts\\import_phone.py")
+        raise SystemExit(f"{path} not found. Run first: .venv\\Scripts\\python.exe scripts\\import_phone.py")
     df = pd.read_csv(path)
     t = df["t"].to_numpy()
     sel = (t >= start) & (t < start + duration if duration else True)
@@ -64,7 +64,7 @@ def replay_phone(name: str, start: float = 0.0, duration: float | None = None,
         yield {"t": round(float(times[i]), 4), "acc": acc[i].tolist(), "label": int(labels[i])}
 
 
-LABEL_TEXT = {0: "실험외", 1: "정상", 2: "동결"}
+LABEL_TEXT = {0: "off-trial", 1: "normal", 2: "FREEZE"}
 
 
 def main():
@@ -98,7 +98,7 @@ def main():
         clf.n_jobs = 1          # 윈도우 1개씩 예측할 때는 병렬 처리 준비 비용이 더 커서 1코어가 빠름
     buf = deque(maxlen=WIN)
 
-    print(f"재생: {source}, {a.start}초부터 {a.duration or '끝'}초, {a.speed}배속")
+    print(f"Replay: {source}, from {a.start} s for {a.duration or 'all'} s, speed x{a.speed}")
     n, t_wall = 0, time.perf_counter()
     for n, s in enumerate(samples, start=1):
         if client is not None:
@@ -110,16 +110,16 @@ def main():
         if client is not None and n % (2 * FS):        # MQTT 모드는 2초마다만 출력(엣지 화면이 주인공)
             continue
         ankle = np.linalg.norm(s["acc"][:3])          # 폰이면 허벅지
-        line = f"t={s['t']:7.2f}s  {'허벅지' if a.phone else '발목'}|a|={ankle:6.0f}mg  정답={LABEL_TEXT[s['label']]}"
+        line = f"t={s['t']:7.2f}s  {'thigh' if a.phone else 'ankle'} |a|={ankle:6.0f} mg  true label={LABEL_TEXT[s['label']]}"
         if clf is not None and len(buf) == WIN:
             t1 = time.perf_counter()
             prob = clf.predict_proba(extract(np.array(buf)))[0, 1]
             ms = (time.perf_counter() - t1) * 1000
-            line += f"  동결확률={prob:.2f} {'#' * int(prob * 20):<20} ({ms:.1f}ms)"
+            line += f"  FoG prob={prob:.2f} {'#' * int(prob * 20):<20} ({ms:.1f}ms)"
         print(line, flush=True)
 
     elapsed = time.perf_counter() - t_wall
-    print(f"샘플 {n}개, 실제 걸린 시간 {elapsed:.1f}초 (기대 {n / FS / a.speed:.1f}초)")
+    print(f"{n} samples, took {elapsed:.1f} s (expected {n / FS / a.speed:.1f} s)")
     if client is not None:
         client.disconnect()        # 남은 메시지를 보낸 뒤 연결 종료
         client.loop_stop()

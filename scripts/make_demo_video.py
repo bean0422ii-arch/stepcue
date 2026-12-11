@@ -49,7 +49,7 @@ def captions(cues, size=40, y="h-62", color="white"):
     for i, (a, b, text) in enumerate(cues):
         name = f"cap_{abs(hash((a, b, text)))}.txt"
         (TMP / name).write_text(text, encoding="utf-8")
-        out.append(f"drawtext=fontfile=font.ttf:textfile={name}:fontsize={size}:fontcolor={color}"
+        out.append(f"drawtext=expansion=none:fontfile=font.ttf:textfile={name}:fontsize={size}:fontcolor={color}"
                    f":x=(w-text_w)/2:y={y}:enable='gte(t,{a})*lt(t,{b})'")
     return out
 
@@ -57,7 +57,7 @@ def captions(cues, size=40, y="h-62", color="white"):
 def label(text, x, y, size=30, color="white", font="font.ttf"):
     name = f"lab_{abs(hash((text, x, y)))}.txt"
     (TMP / name).write_text(text, encoding="utf-8")
-    return f"drawtext=fontfile={font}:textfile={name}:fontsize={size}:fontcolor={color}:x={x}:y={y}"
+    return f"drawtext=expansion=none:fontfile={font}:textfile={name}:fontsize={size}:fontcolor={color}:x={x}:y={y}"
 
 
 def segment_patient(out):
@@ -82,7 +82,7 @@ def segment_patient(out):
         "-ac", "2", out])
 
 
-def segment_phone(out):
+def segment_phone(out, title="2  My phone test (healthy person mimicking a freeze)"):
     """② 내 휴대폰 실험: 데이터 28~56초. 서기 25~35, 떨기 35~50, 걷기 50~.
     큐 37.0, 강화 40.5, 중지 52.0 (데이터 시각)."""
     a, d = 28.0, 28.0
@@ -101,7 +101,7 @@ def segment_phone(out):
         "[bg][exp]overlay=40:85[t1]",
         "[t1][dash]overlay=570:150:shortest=1[t2]",
         "[t2]" + ",".join([
-            label("2  My phone test (healthy person mimicking a freeze)", 30, 14, 34, "0xFBBF24"),
+            label(title, 30, 14, 34, "0xFBBF24"),
             label("Experiment video", 40, 52, 26, "0x9CA3AF"),
             label("StepCue dashboard (live)", 570, 112, 26, "0x9CA3AF"),
             *captions(cues),

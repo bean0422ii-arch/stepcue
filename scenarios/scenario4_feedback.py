@@ -74,14 +74,14 @@ def replay_with_virtual_user(label: str) -> dict:
                 cues += 1
             elif a["action"] == "cue_stop" and cue is not None:
                 if not saw_fog:
-                    R.record_feedback(cue, by="가상 사용자", source=cue.get("source"), prev_action=prev_action,
-                                      note="큐가 켜진 동안 정답 레이블에 동결 없음")
+                    R.record_feedback(cue, by="virtual user", source=cue.get("source"), prev_action=prev_action,
+                                      note="no freeze in ground-truth label while cue was on")
                     wrong += 1
                 cue = None
             if a["action"] != "no_action":
                 last_real = a
     minutes = s["t"] / 60                         # 마지막 샘플 시각
-    print(f"[{label}] 임계값 {node.cfg['threshold']}: 큐 {cues}회, 잘못된 큐 {wrong}회 ({minutes:.0f}분)", flush=True)
+    print(f"[{label}] threshold {node.cfg['threshold']}: {cues} cues, {wrong} wrong cues ({minutes:.0f} min)", flush=True)
     return {"threshold": node.cfg["threshold"], "cues": cues, "wrong": wrong, "minutes": round(minutes, 1)}
 
 
@@ -89,15 +89,15 @@ def handle_approval(auto: bool) -> str | None:
     req = R.read_json(R.APPROVAL_PATH)
     if not req or req.get("status") != "pending":
         return None
-    print(f"\n승인 요청: 임계값 {req['from']} → {req['to']}\n이유: {req['reason']}\n예상 효과: {req['expected']}")
-    yes = auto or input("승인할까요? (y/n) ").strip().lower() == "y"
+    print(f"\nApproval requested: threshold {req['from']} -> {req['to']}\nReason: {req['reason']}\nExpected: {req['expected']}")
+    yes = auto or input("Approve? (y/n) ").strip().lower() == "y"
     if yes:
         R.apply_threshold(req["to"], req["reason"], "사람 승인", req.get("expected"))
     else:
         R.record_change(req["from"], req["to"], req["reason"], "거절", False, req.get("expected"))
     R.write_json(R.APPROVAL_PATH, {**req, "status": "approved" if yes else "rejected", "decided": round(time.time(), 3),
                                    "by": "--approve 옵션" if auto else "터미널 입력"})
-    print("→ 승인" if yes else "→ 거절")
+    print("-> approved" if yes else "-> rejected")
     return "승인" if yes else "거절"
 
 
@@ -119,28 +119,28 @@ def main():
     sys.stdout.reconfigure(errors="replace")
     use_scenario_paths()
 
-    run1 = replay_with_virtual_user("1회차")
-    print("\nLLM 에이전트 실행 중...", flush=True)
+    run1 = replay_with_virtual_user("Run 1")
+    print("\nLLM agent (Claude API) reading the logs and feedback...", flush=True)
     log = L.run()
-    print(f"LLM 상태: {log['status']} · 임계값 {log['start_threshold']} → {log['end_threshold']}\n{log['final_text']}")
+    print(f"LLM status: {log['status']} · threshold {log['start_threshold']} -> {log['end_threshold']}\n{log['final_text']}\n")
     approval = handle_approval(a.approve)
     new_thr = R.read_json(R.CONFIG_PATH)["threshold"]
 
     time.sleep(1.1)                                 # 새 세션이 확실히 뒤에 오도록
-    run2 = replay_with_virtual_user("2회차")
+    run2 = replay_with_virtual_user("Run 2")
     L.fill_after()                                  # 변경 기록표의 "적용 후 효과" 채우기
     safety = safety_check()
     sim_old, sim_new = L.simulate_threshold(START_THR), L.simulate_threshold(new_thr)
     drop = sim_old[L.DETECT_KEY] - sim_new[L.DETECT_KEY]
 
-    checks = [("LLM이 실제로 실행됨 (Claude API)", log["status"] == "ok", log["status"]),
-              ("임계값 변경이 기록표에 남음", len(R.read_jsonl(R.CHANGES_PATH)) > 0,
+    checks = [("LLM actually ran (Claude API)", log["status"] == "ok", log["status"]),
+              ("Threshold change recorded", len(R.read_jsonl(R.CHANGES_PATH)) > 0,
                f"{START_THR} → {new_thr}"),
-              ("2회차 잘못된 큐 감소", run2["wrong"] < run1["wrong"], f"{run1['wrong']} → {run2['wrong']}회"),
-              ("동결 환자 구간 ①② 여전히 통과", all(r["ok"] for r in safety),
-               ", ".join(f"{r['title'][:1]} {'통과' if r['ok'] else '실패'}" for r in safety)),
-              ("LOSO 재생 감지율 하락 ≤ 5%p", drop <= L.MAX_DETECT_DROP,
-               f"{sim_old[L.DETECT_KEY]}% → {sim_new[L.DETECT_KEY]}% ({-drop:+.1f}%p)")]
+              ("Fewer wrong cues in run 2", run2["wrong"] < run1["wrong"], f"{run1['wrong']} → {run2['wrong']}"),
+              ("FoG clips ① ② still pass", all(r["ok"] for r in safety),
+               ", ".join(f"{r['title'][:1]} {'pass' if r['ok'] else 'FAIL'}" for r in safety)),
+              ("LOSO replay detection drop ≤ 5 pp", drop <= L.MAX_DETECT_DROP,
+               f"{sim_old[L.DETECT_KEY]}% → {sim_new[L.DETECT_KEY]}% ({-drop:+.1f} pp)")]
     for n, p, v in checks:
         print(f"   {'O' if p else 'X'} {n}: {v}")
     write_report(run1, run2, log, approval, safety, sim_old, sim_new, checks)
@@ -183,7 +183,7 @@ def write_report(run1, run2, log, approval, safety, sim_old, sim_new, checks):
     md += [f"- {n['note']}" for n in mem["notes"]] or ["- (없음)"]
     md += ["", "## 안전 확인: 동결을 놓치지 않는가", "",
            f"- LOSO 재생(10명, 새 사람 기준): 감지율 {sim_old[L.DETECT_KEY]}% → {sim_new[L.DETECT_KEY]}%, "
-           f"감지 지연 {sim_old['감지 지연 중앙값(초)']} → {sim_new['감지 지연 중앙값(초)']}초"]
+           f"감지 지연 {sim_old[L.DELAY_KEY]} → {sim_new[L.DELAY_KEY]}초"]
     md += [f"- {r['title']} (바뀐 임계값으로 재생): {'통과' if r['ok'] else '실패'} ({r['actions']})" for r in safety]
     md += ["", "## 한계", "",
            "- S04 녹화로 임계값을 정하고 같은 S04 녹화로 효과를 확인했다. 실제보다 좋게 나올 수 있다.",
